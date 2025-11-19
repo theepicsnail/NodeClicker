@@ -38,8 +38,23 @@ export const GameProvider = ({ children }) => {
     };
 
     const onConnect = useCallback(
-        (params) => setEdges((eds) => addEdge(params, eds)),
-        [setEdges],
+        (params) => {
+            setEdges((eds) => {
+                // Remove any existing edges from the same source handle
+                const withoutSourceEdge = eds.filter(
+                    (edge) => !(edge.source === params.source && edge.sourceHandle === params.sourceHandle)
+                );
+
+                // Remove any existing edges to the same target handle
+                const withoutTargetEdge = withoutSourceEdge.filter(
+                    (edge) => !(edge.target === params.target && edge.targetHandle === params.targetHandle)
+                );
+
+                // Add the new edge
+                return addEdge(params, withoutTargetEdge);
+            });
+        },
+        [setEdges]
     );
 
     const nodesRef = React.useRef(nodes);

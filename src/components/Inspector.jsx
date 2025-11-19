@@ -82,16 +82,22 @@ const Inspector = () => {
 
             <div style={{ borderTop: '1px solid var(--node-border)', margin: '5px 0' }} />
 
-            <button
-                className="btn"
-                onClick={handleDelete}
-                style={{
-                    borderColor: 'var(--danger-color)',
-                    color: 'var(--danger-color)',
-                }}
-            >
-                Delete Node
-            </button>
+            {/* Delete Button - hidden for receiver nodes */}
+            {selectedNode.type !== 'receiverNode' && (
+                <button
+                    className="btn"
+                    onClick={handleDelete}
+                    style={{
+                        width: '100%',
+                        fontSize: '0.9rem',
+                        marginTop: '10px',
+                        borderColor: 'var(--error-color)',
+                        color: 'var(--error-color)'
+                    }}
+                >
+                    Delete Node
+                </button>
+            )}
         </div>
     );
 };

@@ -3,70 +3,94 @@ import { useGame } from '../context/GameContext';
 
 const Shop = () => {
     const { resources, addResource, addNode } = useGame();
-    const factoryCost = 10;
-    const splitterCost = 5;
+
+    const buyButton = () => {
+        const position = {
+            x: Math.random() * 300 + 100,
+            y: Math.random() * 300 + 100,
+        };
+        addNode('buttonNode', position);
+    };
 
     const buyFactory = () => {
-        if (resources.clicks >= factoryCost) {
-            addResource('clicks', -factoryCost);
-            // Place it near the center or random position for now
-            // Ideally we let the user drag it in, but click-to-spawn is easier for MVP
-            addNode('factoryNode', { x: Math.random() * 400, y: Math.random() * 400 });
+        if (resources.clicks >= 10) {
+            addResource('clicks', -10);
+            const position = {
+                x: Math.random() * 300 + 100,
+                y: Math.random() * 300 + 100,
+            };
+            addNode('factoryNode', position);
         }
     };
 
     const buySplitter = () => {
-        if (resources.clicks >= splitterCost) {
-            addResource('clicks', -splitterCost);
-            addNode('splitterNode', { x: Math.random() * 400, y: Math.random() * 400 });
+        if (resources.clicks >= 5) {
+            addResource('clicks', -5);
+            const position = {
+                x: Math.random() * 300 + 100,
+                y: Math.random() * 300 + 100,
+            };
+            addNode('splitterNode', position);
         }
     };
 
-    if (resources.clicks < 10 && !document.getElementById('factory-node-exists')) {
-        // Hide if not enough clicks and haven't unlocked yet (simplified check)
-        // Better check: check if any factory nodes exist
-        // But for now, just show if >= 10
-        if (resources.clicks < 10) return null;
-    }
-
     return (
-        <div style={{
+        <div className="shop" style={{
             position: 'absolute',
-            bottom: '20px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 10,
-            background: 'rgba(15, 15, 19, 0.9)',
-            padding: '10px 20px',
-            borderRadius: '12px',
+            top: '20px',
+            left: '20px',
+            padding: '15px',
+            background: 'var(--node-bg)',
             border: '1px solid var(--node-border)',
-            display: 'flex',
-            gap: '10px',
-            backdropFilter: 'blur(10px)',
+            borderRadius: '8px',
+            minWidth: '200px',
+            zIndex: 10,
         }}>
+            <h3 style={{ marginTop: 0, marginBottom: '15px', color: 'var(--text-primary)' }}>Shop</h3>
+
+            {/* Button Node (Free) */}
+            <button
+                className="btn"
+                onClick={buyButton}
+                style={{
+                    width: '100%',
+                    marginBottom: '10px',
+                    borderColor: 'var(--accent-color)',
+                    color: 'var(--accent-color)'
+                }}
+            >
+                Click Button (Free)
+            </button>
+
+            {/* Factory Node */}
             <button
                 className="btn"
                 onClick={buyFactory}
-                disabled={resources.clicks < factoryCost}
+                disabled={resources.clicks < 10}
                 style={{
-                    borderColor: resources.clicks >= factoryCost ? 'var(--warning-color)' : 'var(--node-border)',
-                    color: resources.clicks >= factoryCost ? 'var(--warning-color)' : 'var(--text-secondary)',
-                    opacity: resources.clicks >= factoryCost ? 1 : 0.5
+                    width: '100%',
+                    marginBottom: '10px',
+                    borderColor: resources.clicks >= 10 ? 'var(--warning-color)' : 'var(--node-border)',
+                    color: resources.clicks >= 10 ? 'var(--warning-color)' : 'var(--text-secondary)',
+                    opacity: resources.clicks >= 10 ? 1 : 0.5
                 }}
             >
-                Buy Factory ({factoryCost})
+                Buy Factory (10)
             </button>
+
+            {/* Splitter Node */}
             <button
                 className="btn"
                 onClick={buySplitter}
-                disabled={resources.clicks < splitterCost}
+                disabled={resources.clicks < 5}
                 style={{
-                    borderColor: resources.clicks >= splitterCost ? 'var(--accent-color)' : 'var(--node-border)',
-                    color: resources.clicks >= splitterCost ? 'var(--accent-color)' : 'var(--text-secondary)',
-                    opacity: resources.clicks >= splitterCost ? 1 : 0.5
+                    width: '100%',
+                    borderColor: resources.clicks >= 5 ? 'var(--accent-color)' : 'var(--node-border)',
+                    color: resources.clicks >= 5 ? 'var(--accent-color)' : 'var(--text-secondary)',
+                    opacity: resources.clicks >= 5 ? 1 : 0.5
                 }}
             >
-                Buy Splitter ({splitterCost})
+                Buy Splitter (5)
             </button>
         </div>
     );

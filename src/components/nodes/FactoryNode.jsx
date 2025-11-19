@@ -54,7 +54,6 @@ const FactoryNode = ({ data, id }) => {
 
             {/* Boost Section */}
             <div style={{ position: 'relative', marginBottom: '5px' }}>
-                <div style={{ position: 'absolute', left: '-25px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.6rem', color: 'var(--text-secondary)' }}>Boost</div>
                 <Handle
                     type="target"
                     position={Position.Left}
@@ -91,7 +90,6 @@ const FactoryNode = ({ data, id }) => {
 
             {/* Upgrade Section */}
             <div style={{ position: 'relative', marginTop: '5px' }}>
-                <div style={{ position: 'absolute', left: '-25px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.6rem', color: 'var(--text-secondary)' }}>Upgr</div>
                 <Handle
                     type="target"
                     position={Position.Left}
