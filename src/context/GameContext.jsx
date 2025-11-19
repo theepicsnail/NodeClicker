@@ -44,11 +44,17 @@ export const GameProvider = ({ children }) => {
 
     const nodesRef = React.useRef(nodes);
     const edgesRef = React.useRef(edges);
+    const manualProductionRef = React.useRef(new Map());
 
     useEffect(() => {
         nodesRef.current = nodes;
         edgesRef.current = edges;
     }, [nodes, edges]);
+
+    const triggerPulse = useCallback((nodeId, amount = 1) => {
+        const current = manualProductionRef.current.get(nodeId) || 0;
+        manualProductionRef.current.set(nodeId, current + amount);
+    }, []);
 
     // Game Loop / Tick
     useEffect(() => {
@@ -92,9 +98,9 @@ export const GameProvider = ({ children }) => {
 
             // Track which nodes received input to trigger effects
             const nodesReceivedInput = new Set();
+            let collectedClicks = 0;
 
             setResources((prevResources) => {
-                let newClicks = prevResources.clicks;
                 const edgeFlows = new Map(); // Track flow per edge ID
 
                 const trackFlow = (edgeId, amount) => {
@@ -109,8 +115,9 @@ export const GameProvider = ({ children }) => {
                     const node = currentNodes.find((n) => n.id === nodeId);
                     if (!node) return 0;
 
-                    // If it's a sink (ReceiverNode), we consume the amount
+                    // If it's a sink (ReceiverNode), we consume the amount AND collect it
                     if (node.type === 'receiverNode') {
+                        collectedClicks += amount;
                         return amount;
                     }
 
@@ -147,7 +154,7 @@ export const GameProvider = ({ children }) => {
                     return totalConsumed;
                 };
 
-                // Iterate over all factories to produce
+                // 1. Process Factories (Continuous Production)
                 currentNodes.filter(n => n.type === 'factoryNode').forEach(factory => {
                     const baseRate = factory.data.productionRate || 1;
                     const isBoosting = factory.data.boostEndTime && factory.data.boostEndTime > now;
@@ -164,15 +171,31 @@ export const GameProvider = ({ children }) => {
                         const consumed = calculateFlow(edge.target, amount, new Set(), edge.targetHandle);
                         if (consumed > 0) {
                             trackFlow(edge.id, consumed * (1000 / tickRate));
-                            newClicks += consumed;
+                            // We DO NOT add to newClicks here. collectedClicks is updated inside calculateFlow
                         }
                     });
                 });
 
+                // 2. Process Manual Pulses (Discrete Production)
+                manualProductionRef.current.forEach((amount, nodeId) => {
+                    const outgoingEdges = currentEdges.filter(e => e.source === nodeId);
+                    outgoingEdges.forEach(edge => {
+                        const amountPerEdge = amount / outgoingEdges.length;
+                        const consumed = calculateFlow(edge.target, amountPerEdge, new Set(), edge.targetHandle);
+                        if (consumed > 0) {
+                            // For manual pulses, we might want to show a high flow rate for a moment?
+                            // Or just add to the trackFlow.
+                            // Since trackFlow is "per second", adding a full "1" in 100ms means 10/s rate.
+                            trackFlow(edge.id, consumed * (1000 / tickRate));
+                        }
+                    });
+                });
+                manualProductionRef.current.clear();
+
                 // Handle side effects
                 if (nodesReceivedInput.size > 0) {
                     // We need to accumulate upgrades, so we need to map over nodes and update them
-                    // nodesReceivedInput is a Set of objects, but Set equality is by reference. 
+                    // nodesReceivedInput is a Set of objects, but Set equality is by reference.
                     // We should use an array or map for easier processing.
                     const updates = new Map(); // nodeId -> { boost: bool, upgradeAmount: number }
 
@@ -205,8 +228,6 @@ export const GameProvider = ({ children }) => {
                                     if (newProgress >= upgradeCost) {
                                         // Level up!
                                         newData.productionRate = currentRate + 1;
-                                        newData.upgradeProgress = 0; // Reset progress or carry over? 
-                                        // Let's reset for simplicity, or carry over remainder
                                         newData.upgradeProgress = newProgress - upgradeCost;
                                     } else {
                                         newData.upgradeProgress = newProgress;
@@ -236,7 +257,7 @@ export const GameProvider = ({ children }) => {
                     });
                 }, 0);
 
-                return { ...prevResources, clicks: newClicks };
+                return { ...prevResources, clicks: prevResources.clicks + collectedClicks };
             });
         }, tickRate);
 
@@ -286,6 +307,7 @@ export const GameProvider = ({ children }) => {
         addNode,
         updateNodeData,
         removeNode,
+        triggerPulse,
     };
 
     return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

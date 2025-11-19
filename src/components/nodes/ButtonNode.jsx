@@ -2,13 +2,13 @@ import React, { useCallback } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { useGame } from '../../context/GameContext';
 
-const ButtonNode = ({ data }) => {
-    const { addResource } = useGame();
+const ButtonNode = ({ id, data }) => {
+    const { triggerPulse } = useGame();
 
-    const handleClick = useCallback(() => {
-        addResource('clicks', 1);
+    const handleClick = () => {
+        triggerPulse(id, 1);
         // Optional: Add visual feedback or particle effect here
-    }, [addResource]);
+    };
 
     return (
         <div className="node-container" style={{
