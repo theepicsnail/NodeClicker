@@ -34,6 +34,17 @@ const Shop = () => {
         }
     };
 
+    const buyJoiner = () => {
+        if (resources.clicks >= 5) {
+            addResource('clicks', -5);
+            const position = {
+                x: Math.random() * 300 + 100,
+                y: Math.random() * 300 + 100,
+            };
+            addNode('joinerNode', position);
+        }
+    };
+
     return (
         <div className="shop" style={{
             position: 'absolute',
@@ -85,12 +96,28 @@ const Shop = () => {
                 disabled={resources.clicks < 5}
                 style={{
                     width: '100%',
+                    marginBottom: '10px',
                     borderColor: resources.clicks >= 5 ? 'var(--accent-color)' : 'var(--node-border)',
                     color: resources.clicks >= 5 ? 'var(--accent-color)' : 'var(--text-secondary)',
                     opacity: resources.clicks >= 5 ? 1 : 0.5
                 }}
             >
                 Buy Splitter (5)
+            </button>
+
+            {/* Joiner Node */}
+            <button
+                className="btn"
+                onClick={buyJoiner}
+                disabled={resources.clicks < 5}
+                style={{
+                    width: '100%',
+                    borderColor: resources.clicks >= 5 ? 'var(--success-color)' : 'var(--node-border)',
+                    color: resources.clicks >= 5 ? 'var(--success-color)' : 'var(--text-secondary)',
+                    opacity: resources.clicks >= 5 ? 1 : 0.5
+                }}
+            >
+                Buy Joiner (5)
             </button>
         </div>
     );

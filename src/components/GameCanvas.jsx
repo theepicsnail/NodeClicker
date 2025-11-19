@@ -6,6 +6,7 @@ import ButtonNode from './nodes/ButtonNode';
 import FactoryNode from './nodes/FactoryNode';
 import SplitterNode from './nodes/SplitterNode';
 import ReceiverNode from './nodes/ReceiverNode';
+import JoinerNode from './nodes/JoinerNode';
 import CustomEdge from './edges/CustomEdge';
 
 const GameCanvas = () => {
@@ -16,6 +17,7 @@ const GameCanvas = () => {
         factoryNode: FactoryNode,
         splitterNode: SplitterNode,
         receiverNode: ReceiverNode,
+        joinerNode: JoinerNode,
     }), []);
 
     const edgeTypes = useMemo(() => ({

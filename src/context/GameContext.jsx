@@ -40,18 +40,33 @@ export const GameProvider = ({ children }) => {
     const onConnect = useCallback(
         (params) => {
             setEdges((eds) => {
-                // Remove any existing edges from the same source handle
-                const withoutSourceEdge = eds.filter(
-                    (edge) => !(edge.source === params.source && edge.sourceHandle === params.sourceHandle)
-                );
+                const sourceNode = nodesRef.current.find(n => n.id === params.source);
+                const targetNode = nodesRef.current.find(n => n.id === params.target);
 
-                // Remove any existing edges to the same target handle
-                const withoutTargetEdge = withoutSourceEdge.filter(
-                    (edge) => !(edge.target === params.target && edge.targetHandle === params.targetHandle)
-                );
+                let filteredEdges = eds;
+
+                // For ButtonNode (output node): remove ALL existing edges from this node
+                if (sourceNode?.type === 'buttonNode') {
+                    filteredEdges = filteredEdges.filter(edge => edge.source !== params.source);
+                } else {
+                    // For other nodes: remove existing edges from the same source handle
+                    filteredEdges = filteredEdges.filter(
+                        (edge) => !(edge.source === params.source && edge.sourceHandle === params.sourceHandle)
+                    );
+                }
+
+                // For ReceiverNode (input node): remove ALL existing edges to this node
+                if (targetNode?.type === 'receiverNode') {
+                    filteredEdges = filteredEdges.filter(edge => edge.target !== params.target);
+                } else {
+                    // For other nodes: remove existing edges to the same target handle
+                    filteredEdges = filteredEdges.filter(
+                        (edge) => !(edge.target === params.target && edge.targetHandle === params.targetHandle)
+                    );
+                }
 
                 // Add the new edge
-                return addEdge(params, withoutTargetEdge);
+                return addEdge(params, filteredEdges);
             });
         },
         [setEdges]
