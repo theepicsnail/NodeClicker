@@ -10,7 +10,7 @@ import JoinerNode from './nodes/JoinerNode';
 import CustomEdge from './edges/CustomEdge';
 
 const GameCanvas = () => {
-    const { nodes, onNodesChange, edges, onEdgesChange, onConnect } = useGame();
+    const { nodes, onNodesChange, edges, onEdgesChange, onConnect, copySelectedNodes, pasteNodes } = useGame();
 
     const nodeTypes = useMemo(() => ({
         buttonNode: ButtonNode,
@@ -23,6 +23,25 @@ const GameCanvas = () => {
     const edgeTypes = useMemo(() => ({
         default: CustomEdge,
     }), []);
+
+    // Add keyboard event handlers for copy/paste
+    React.useEffect(() => {
+        const handleKeyDown = (event) => {
+            // Check for Ctrl+C or Cmd+C (Mac)
+            if ((event.ctrlKey || event.metaKey) && event.key === 'c') {
+                event.preventDefault();
+                copySelectedNodes();
+            }
+            // Check for Ctrl+V or Cmd+V (Mac)
+            if ((event.ctrlKey || event.metaKey) && event.key === 'v') {
+                event.preventDefault();
+                pasteNodes();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [copySelectedNodes, pasteNodes]);
 
     return (
         <div style={{ width: '100%', height: '100%' }}>

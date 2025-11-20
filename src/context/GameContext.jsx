@@ -9,6 +9,7 @@ export const GameProvider = ({ children }) => {
     const [resources, setResources] = useState({ clicks: 0 });
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+    const [copiedNodes, setCopiedNodes] = useState([]);
 
     // Initialize with a button node and receiver if empty
     useEffect(() => {
@@ -324,6 +325,28 @@ export const GameProvider = ({ children }) => {
         setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
     };
 
+    const copySelectedNodes = () => {
+        const selectedNodes = nodes.filter(node => node.selected);
+        setCopiedNodes(selectedNodes);
+    };
+
+    const pasteNodes = () => {
+        if (copiedNodes.length === 0) return;
+
+        const newNodes = copiedNodes.map(node => ({
+            ...node,
+            id: `${node.type}-${Date.now()}-${Math.random()}`,
+            position: {
+                x: node.position.x + 50,
+                y: node.position.y + 50
+            },
+            selected: false,
+            data: { ...node.data }
+        }));
+
+        setNodes((nds) => nds.concat(newNodes));
+    };
+
     const value = {
         resources,
         addResource,
@@ -338,6 +361,8 @@ export const GameProvider = ({ children }) => {
         updateNodeData,
         removeNode,
         triggerPulse,
+        copySelectedNodes,
+        pasteNodes,
     };
 
     return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
