@@ -46,13 +46,20 @@ export const GameProvider = ({ children }) => {
 
                 let filteredEdges = eds;
 
+                // Helper to normalize handle IDs (treat null/undefined/empty as same)
+                const normalizeHandle = (h) => (h === null || h === undefined || h === '') ? 'default' : h;
+
                 // For ButtonNode (output node): remove ALL existing edges from this node
                 if (sourceNode?.type === 'buttonNode') {
                     filteredEdges = filteredEdges.filter(edge => edge.source !== params.source);
                 } else {
                     // For other nodes: remove existing edges from the same source handle
+                    // We normalize handles to ensure we catch cases where one might be null and the other undefined
                     filteredEdges = filteredEdges.filter(
-                        (edge) => !(edge.source === params.source && edge.sourceHandle === params.sourceHandle)
+                        (edge) => !(
+                            edge.source === params.source &&
+                            normalizeHandle(edge.sourceHandle) === normalizeHandle(params.sourceHandle)
+                        )
                     );
                 }
 
@@ -62,7 +69,10 @@ export const GameProvider = ({ children }) => {
                 } else {
                     // For other nodes: remove existing edges to the same target handle
                     filteredEdges = filteredEdges.filter(
-                        (edge) => !(edge.target === params.target && edge.targetHandle === params.targetHandle)
+                        (edge) => !(
+                            edge.target === params.target &&
+                            normalizeHandle(edge.targetHandle) === normalizeHandle(params.targetHandle)
+                        )
                     );
                 }
 
