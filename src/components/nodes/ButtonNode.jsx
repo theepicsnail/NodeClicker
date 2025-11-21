@@ -7,6 +7,7 @@ const ButtonNode = ({ id, data }) => {
     const { triggerPulse } = useGame();
 
     const handleClick = () => {
+        console.log('Button clicked');
         triggerPulse(id, 1);
         // Optional: Add visual feedback or particle effect here
     };

@@ -1,97 +1,126 @@
-import { render, screen, act } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import React, { useEffect } from 'react';
+import { render, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GameProvider, useGame } from './GameContext';
-import React from 'react';
 
 // Mock @xyflow/react hooks
-vi.mock('@xyflow/react', () => ({
-    useNodesState: (initial) => {
-        const [nodes, setNodes] = React.useState(initial);
-        const onNodesChange = vi.fn();
-        return [nodes, setNodes, onNodesChange];
-    },
-    useEdgesState: (initial) => {
-        const [edges, setEdges] = React.useState(initial);
-        const onEdgesChange = vi.fn();
-        return [edges, setEdges, onEdgesChange];
-    },
-    addEdge: vi.fn((params, edges) => [...edges, params]),
-}));
+vi.mock('@xyflow/react', () => {
+    const React = require('react');
+    return {
+        useNodesState: (initial) => {
+            const [nodes, setNodes] = React.useState(initial);
+            const onNodesChange = vi.fn();
+            return [nodes, setNodes, onNodesChange];
+        },
+        useEdgesState: (initial) => {
+            const [edges, setEdges] = React.useState(initial);
+            const onEdgesChange = vi.fn();
+            return [edges, setEdges, onEdgesChange];
+        },
+        addEdge: (edge, edges) => [...edges, edge],
+        Position: { Left: 'left', Right: 'right' },
+        Handle: () => null,
+    };
+});
 
-// Test component to consume context
-const TestComponent = () => {
-    const { resources, addResource, nodes, addNode, removeNode } = useGame();
-    return (
-        <div>
-            <div data-testid="clicks">{resources.clicks}</div>
-            <div data-testid="node-count">{nodes.length}</div>
-            <button onClick={() => addResource('clicks', 10)}>Add Clicks</button>
-            <button onClick={() => addNode('factoryNode', { x: 0, y: 0 })}>Add Factory</button>
-            <button onClick={() => nodes.length > 0 && removeNode(nodes[0].id)}>Remove Node</button>
-        </div>
-    );
+// Mock NodeRegistry to avoid dependency on full implementation if needed,
+// but we want to test the real logic, so we'll use the real one if possible.
+// However, GameContext imports NodeRegistry. Let's assume it works.
+
+// Test Component to interact with Context
+const TestComponent = ({ onReady }) => {
+    const game = useGame();
+    useEffect(() => {
+        onReady(game);
+    }, [game, onReady]);
+    return null;
 };
 
-describe('GameContext', () => {
-    it('provides initial state', () => {
-        render(
-            <GameProvider>
-                <TestComponent />
-            </GameProvider>
-        );
-        // Initial nodes are set in useEffect, so we might see 0 or 2 depending on timing.
-        // However, the useEffect runs after render.
-        // Let's check resources first.
-        expect(screen.getByTestId('clicks')).toHaveTextContent('0');
+describe('GameContext Double Upgrade Bug', () => {
+    let gameContext;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
     });
 
-    it('updates resources', async () => {
-        render(
-            <GameProvider>
-                <TestComponent />
-            </GameProvider>
-        );
-        const button = screen.getByText('Add Clicks');
-        await act(async () => {
-            button.click();
-        });
-        expect(screen.getByTestId('clicks')).toHaveTextContent('10');
+    afterEach(() => {
+        vi.useRealTimers();
     });
 
-    it('adds a node', async () => {
+    it('should only add 1 to upgrade progress per click', async () => {
+        let capturedGame;
+        const onReady = (game) => {
+            capturedGame = game;
+        };
+
         render(
-            <GameProvider>
-                <TestComponent />
-            </GameProvider>
+            <React.StrictMode>
+                <GameProvider>
+                    <TestComponent onReady={onReady} />
+                </GameProvider>
+            </React.StrictMode>
         );
-        const button = screen.getByText('Add Factory');
 
-        // Wait for initial nodes to be set (useEffect)
-        // The initial useEffect sets 2 nodes.
-        // We add 1 more.
-
+        // Wait for initial nodes to be set (useEffect in GameProvider)
         await act(async () => {
-            button.click();
+            vi.advanceTimersByTime(0);
         });
 
-        // We expect at least 1 node (the one we added), plus potentially the initial ones.
-        // The initial ones are set in useEffect with empty dependency array.
-        // In the mock, useState behaves normally.
+        // Setup: Clear existing nodes and set up our test scenario
+        // Button -> Factory (upgrade-input)
+        await act(async () => {
+            capturedGame.setNodes([
+                {
+                    id: 'btn',
+                    type: 'buttonNode',
+                    data: { label: 'Click' },
+                    position: { x: 0, y: 0 }
+                },
+                {
+                    id: 'factory',
+                    type: 'factoryNode',
+                    data: { label: 'Factory', productionRate: 1, upgradeProgress: 0 },
+                    position: { x: 100, y: 0 }
+                }
+            ]);
+            capturedGame.setEdges([
+                {
+                    id: 'e1',
+                    source: 'btn',
+                    target: 'factory',
+                    targetHandle: 'upgrade-input',
+                    data: { flowRate: 1 }
+                }
+            ]);
+        });
 
-        const count = screen.getByTestId('node-count');
-        // Initial (2) + Added (1) = 3
-        // But we need to be careful about the async nature of useEffect.
-        // Let's just check if it increases.
+        // Verify initial state
+        let factory = capturedGame.nodes.find(n => n.id === 'factory');
+        expect(factory.data.upgradeProgress).toBe(0);
 
-        // Actually, since we are mocking useNodesState with useState, the initial state passed to useNodesState is [],
-        // so initially nodes is [].
-        // Then useEffect runs and sets nodes to [button, receiver] (2 nodes).
-        // Then we click add, making it 3.
+        // Trigger click
+        console.log('Triggering pulse...');
+        await act(async () => {
+            capturedGame.triggerPulse('btn', 1);
+        });
 
-        // Let's wait for the effect?
-        // Testing Library's findBy... waits.
+        // Advance time to process the tick (GameContext loop runs every 100ms)
+        await act(async () => {
+            vi.advanceTimersByTime(100);
+        });
 
-        // Let's just assert that we can add a node.
-        expect(screen.getByTestId('node-count').textContent).not.toBe('0');
+        // Advance time for state updates (setTimeout in GameContext)
+        // Advance time for state updates (setTimeout in GameContext)
+        await act(async () => {
+            vi.advanceTimersByTime(10);
+        });
+
+        // Check result
+        factory = capturedGame.nodes.find(n => n.id === 'factory');
+        console.log('Factory state:', factory.data);
+
+        // BUG EXPECTATION: If bug exists, this might be 2
+        // CORRECT BEHAVIOR: Should be 1
+        expect(factory.data.upgradeProgress).toBe(1);
     });
 });

@@ -14,7 +14,7 @@ export const GameProvider = ({ children }) => {
     const [edges, setEdges, onEdgesChange] = useEdgesState([]);
     const [copiedNodes, setCopiedNodes] = useState([]);
 
-    // Initialize with a button node and receiver if empty
+    // Initial start of the game
     useEffect(() => {
         if (nodes.length === 0) {
             setNodes([
@@ -30,9 +30,34 @@ export const GameProvider = ({ children }) => {
                     position: { x: 500, y: 250 },
                     data: { label: 'Receiver' },
                 },
+                {
+                    id: 'factory',
+                    type: 'factoryNode',
+                    position: { x: 250, y: 250 },
+                    data: { label: 'Factory' },
+                },
             ]);
+
+            setEdges([
+                {
+                    id: 'edge-1',
+                    source: 'start-button',
+                    target: 'factory',
+                    targetHandle: 'upgrade-input',
+                    data: { flowRate: 1 },
+                },
+                {
+                    id: 'edge-2',
+                    source: 'factory',
+                    target: 'main-receiver',
+                    data: { flowRate: 1 },
+                }
+            ]);
+            setResources({ clicks: 100 });
         }
     }, []);
+
+
 
     const addResource = (type, amount) => {
         setResources((prev) => ({
@@ -42,7 +67,7 @@ export const GameProvider = ({ children }) => {
     };
 
     const onConnect = useCallback((params) => {
-        console.log("onConnect", params);
+        console.log("onConnect", JSON.stringify(params, 0, 2));
         setEdges((eds) => {
             const sourceNode = nodesRef.current.find(n => n.id === params.source);
             const targetNode = nodesRef.current.find(n => n.id === params.target);
@@ -55,18 +80,20 @@ export const GameProvider = ({ children }) => {
             if (!sourceDef || !targetDef) return eds;
 
             let filteredEdges = eds;
-            // Check Source Limit
-            // Always enforce limit 1 for source handles
-            const normalize = h => h || null;
-            filteredEdges = filteredEdges.filter(edge =>
-                !(edge.source === params.source && normalize(edge.sourceHandle) === normalize(params.sourceHandle))
-            );
+            console.log("Eds", eds);
 
-            // Check Target Limit
-            // Always enforce limit 1 for target handles
-            filteredEdges = filteredEdges.filter(edge =>
-                !(edge.target === params.target && normalize(edge.targetHandle) === normalize(params.targetHandle))
-            );
+            function src(edge) { return edge.source + (edge.sourceHandle || 'null'); }
+            function tgt(edge) { return edge.target + (edge.targetHandle || 'null'); }
+
+            filteredEdges = filteredEdges.filter(edge => {
+                if (src(params) === src(edge)) {
+                    return tgt(edge) === tgt(params);
+                }
+                if (tgt(params) === tgt(edge)) {
+                    return src(edge) === src(params);
+                }
+                return true;
+            });
 
             // Add the new edge
             return addEdge(params, filteredEdges);
@@ -101,146 +128,146 @@ export const GameProvider = ({ children }) => {
             // Track which nodes received input to trigger effects
             const nodesReceivedInput = new Map(); // nodeId -> { type: string, amount: number }[]
             let collectedClicks = 0;
+            const edgeFlows = new Map(); // Track flow per edge ID
 
-            setResources((prevResources) => {
-                const edgeFlows = new Map(); // Track flow per edge ID
+            const trackFlow = (edgeId, amount) => {
+                edgeFlows.set(edgeId, (edgeFlows.get(edgeId) || 0) + amount);
+            };
 
-                const trackFlow = (edgeId, amount) => {
-                    edgeFlows.set(edgeId, (edgeFlows.get(edgeId) || 0) + amount);
-                };
+            // Redefine calculateFlow inside the loop or pass the tracking set
+            const calculateFlow = (nodeId, amount, visited = new Set(), targetHandle = null) => {
 
-                // Redefine calculateFlow inside the loop or pass the tracking set
-                const calculateFlow = (nodeId, amount, visited = new Set(), targetHandle = null) => {
+                if (visited.has(nodeId)) return 0;
+                visited.add(nodeId);
 
-                    //console.log("Calculate Flow", nodeId, amount, visited, currentNodes, currentEdges, trackFlow);
-                    if (visited.has(nodeId)) return 0;
-                    visited.add(nodeId);
+                const node = currentNodes.find((n) => n.id === nodeId);
+                if (!node) return 0;
 
-                    const node = currentNodes.find((n) => n.id === nodeId);
-                    if (!node) return 0;
+                // Use Registry for input handling
+                const behavior = NodeRegistry.get(node.type);
+                const result = behavior.onReceive(node, targetHandle, amount);
 
-                    // Use Registry for input handling
-                    const behavior = NodeRegistry.get(node.type);
-                    const result = behavior.onReceive(node, targetHandle, amount);
-
-                    if (result) {
-                        if (result.type === 'collect') {
-                            collectedClicks += result.amount;
-                            return result.amount;
-                        } else {
-                            // Store update for later application
-                            if (!nodesReceivedInput.has(nodeId)) {
-                                nodesReceivedInput.set(nodeId, []);
-                            }
-                            nodesReceivedInput.get(nodeId).push(result);
-                            return amount; // Consumed
+                if (result) {
+                    if (result.type === 'collect') {
+                        collectedClicks += result.amount;
+                        return result.amount;
+                    } else {
+                        // Store update for later application
+                        if (!nodesReceivedInput.has(nodeId)) {
+                            nodesReceivedInput.set(nodeId, []);
                         }
+                        nodesReceivedInput.get(nodeId).push(result);
+                        return amount; // Consumed
                     }
-
-                    // If no specific behavior handled it, check for passthrough (outgoing edges)
-                    // Find outgoing edges
-                    const outgoingEdges = currentEdges.filter((e) => e.source === nodeId);
-                    if (outgoingEdges.length === 0) return 0;
-
-                    // Split amount evenly among outputs
-                    const amountPerEdge = amount / outgoingEdges.length;
-                    let totalConsumed = 0;
-
-                    outgoingEdges.forEach((edge) => {
-                        const consumed = calculateFlow(edge.target, amountPerEdge, new Set(visited), edge.targetHandle);
-                        if (consumed > 0) {
-                            trackFlow(edge.id, consumed * (1000 / tickRate));
-                            totalConsumed += consumed;
-                        }
-                    });
-
-                    return totalConsumed;
-                };
-
-                // 1. Process Factories (Continuous Production)
-                currentNodes.forEach(node => {
-                    const behavior = NodeRegistry.get(node.type);
-                    const productionRate = behavior.onTick(node, now, tickRate);
-
-                    if (productionRate > 0) {
-                        const productionPerTick = productionRate; // onTick already returns per-tick amount if we implemented it that way?
-                        // Wait, onTick in FactoryBehavior returns: rate / (1000 / tickRate)
-                        // So it IS the amount for this tick.
-
-                        // Find where this node connects to
-                        const outgoingEdges = currentEdges.filter(e => e.source === node.id);
-
-                        outgoingEdges.forEach(edge => {
-                            const amount = productionPerTick / outgoingEdges.length;
-                            const consumed = calculateFlow(edge.target, amount, new Set(), edge.targetHandle);
-                            if (consumed > 0) {
-                                trackFlow(edge.id, consumed * (1000 / tickRate));
-                            }
-                        });
-                    }
-                });
-
-                // 2. Process Manual Pulses (Discrete Production)
-                manualProductionRef.current.forEach((amount, nodeId) => {
-                    const outgoingEdges = currentEdges.filter(e => e.source === nodeId);
-                    outgoingEdges.forEach(edge => {
-                        const amountPerEdge = amount / outgoingEdges.length;
-                        const consumed = calculateFlow(edge.target, amountPerEdge, new Set(), edge.targetHandle);
-                        if (consumed > 0) {
-                            trackFlow(edge.id, consumed * (1000 / tickRate));
-                        }
-                    });
-                });
-                manualProductionRef.current.clear();
-
-                // Handle side effects
-                if (nodesReceivedInput.size > 0) {
-                    console.log("nodesReceivedInput", nodesReceivedInput);
-                    // Aggregate updates per node
-                    const updates = new Map(); // nodeId -> { boost: bool, upgradeAmount: number }
-
-                    nodesReceivedInput.forEach((results, nodeId) => {
-                        console.log("Node", nodeId, results);
-                        if (!updates.has(nodeId)) updates.set(nodeId, { boost: false, upgradeAmount: 0 });
-                        const entry = updates.get(nodeId);
-
-                        results.forEach(res => {
-                            console.log("Result", res);
-                            if (res.type === 'boost') entry.boost = true;
-                            if (res.type === 'upgrade') entry.upgradeAmount += res.amount;
-                        });
-                    });
-
-                    setTimeout(() => {
-                        setNodes((nds) => nds.map(node => {
-                            if (updates.has(node.id)) {
-                                const update = updates.get(node.id);
-                                const behavior = NodeRegistry.get(node.type);
-                                return behavior.applyUpdates(node, update);
-                            }
-                            return node;
-                        }));
-                    }, 0);
                 }
 
-                // Update edges with new flow rates if changed
-                setTimeout(() => {
-                    setEdges((prevEdges) => {
-                        let hasChanges = false;
-                        const newEdges = prevEdges.map(edge => {
-                            const newRate = edgeFlows.get(edge.id) || 0;
-                            if (Math.abs((edge.data?.flowRate || 0) - newRate) > 0.01) {
-                                hasChanges = true;
-                                return { ...edge, data: { ...edge.data, flowRate: newRate } };
-                            }
-                            return edge;
-                        });
-                        return hasChanges ? newEdges : prevEdges;
-                    });
-                }, 0);
+                // If no specific behavior handled it, check for passthrough (outgoing edges)
+                // Find outgoing edges
+                const outgoingEdges = currentEdges.filter((e) => e.source === nodeId);
+                if (outgoingEdges.length === 0) return 0;
 
-                return { ...prevResources, clicks: prevResources.clicks + collectedClicks };
+                // Split amount evenly among outputs
+                const amountPerEdge = amount / outgoingEdges.length;
+                let totalConsumed = 0;
+
+                outgoingEdges.forEach((edge) => {
+                    const consumed = calculateFlow(edge.target, amountPerEdge, new Set(visited), edge.targetHandle);
+                    if (consumed > 0) {
+                        trackFlow(edge.id, consumed * (1000 / tickRate));
+                        totalConsumed += consumed;
+                    }
+                });
+
+                return totalConsumed;
+            };
+
+            // 1. Process Factories (Continuous Production)
+            currentNodes.forEach(node => {
+                const behavior = NodeRegistry.get(node.type);
+                const productionRate = behavior.onTick(node, now, tickRate);
+
+                if (productionRate > 0) {
+                    const productionPerTick = productionRate;
+
+                    // Find where this node connects to
+                    const outgoingEdges = currentEdges.filter(e => e.source === node.id);
+
+                    outgoingEdges.forEach(edge => {
+                        const amount = productionPerTick / outgoingEdges.length;
+                        const consumed = calculateFlow(edge.target, amount, new Set(), edge.targetHandle);
+                        if (consumed > 0) {
+                            trackFlow(edge.id, consumed * (1000 / tickRate));
+                        }
+                    });
+                }
             });
+
+            // 2. Process Manual Pulses (Discrete Production)
+            manualProductionRef.current.forEach((amount, nodeId) => {
+                console.log("Manual Pulse", nodeId, amount);
+                const outgoingEdges = currentEdges.filter(e => e.source === nodeId);
+                outgoingEdges.forEach(edge => {
+                    const amountPerEdge = amount / outgoingEdges.length;
+                    const consumed = calculateFlow(edge.target, amountPerEdge, new Set(), edge.targetHandle);
+                    if (consumed > 0) {
+                        trackFlow(edge.id, consumed * (1000 / tickRate));
+                    }
+                });
+            });
+            manualProductionRef.current.clear();
+
+            // Handle side effects
+            if (nodesReceivedInput.size > 0) {
+                console.log("nodesReceivedInput", nodesReceivedInput);
+                // Aggregate updates per node
+                const updates = new Map(); // nodeId -> { boost: bool, upgradeAmount: number }
+
+                nodesReceivedInput.forEach((results, nodeId) => {
+                    console.log("Node", nodeId, results);
+                    if (!updates.has(nodeId)) updates.set(nodeId, { boost: false, upgradeAmount: 0 });
+                    const entry = updates.get(nodeId);
+
+                    results.forEach(res => {
+                        console.log("Result", res);
+                        if (res.type === 'boost') entry.boost = true;
+                        if (res.type === 'upgrade') entry.upgradeAmount += res.amount;
+                    });
+                });
+
+                setTimeout(() => {
+                    setNodes((nds) => nds.map(node => {
+                        if (updates.has(node.id)) {
+                            const update = updates.get(node.id);
+                            const behavior = NodeRegistry.get(node.type);
+                            return behavior.applyUpdates(node, update);
+                        }
+                        return node;
+                    }));
+                }, 0);
+            }
+
+            // Update edges with new flow rates if changed
+            setTimeout(() => {
+                setEdges((prevEdges) => {
+                    let hasChanges = false;
+                    const newEdges = prevEdges.map(edge => {
+                        const newRate = edgeFlows.get(edge.id) || 0;
+                        if (Math.abs((edge.data?.flowRate || 0) - newRate) > 0.01) {
+                            hasChanges = true;
+                            return { ...edge, data: { ...edge.data, flowRate: newRate } };
+                        }
+                        return edge;
+                    });
+                    return hasChanges ? newEdges : prevEdges;
+                });
+            }, 0);
+
+            if (collectedClicks > 0) {
+                setResources((prevResources) => ({
+                    ...prevResources,
+                    clicks: prevResources.clicks + collectedClicks
+                }));
+            }
         }, tickRate);
 
         return () => clearInterval(interval);
