@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useNodesState, useEdgesState, addEdge } from '@xyflow/react';
+import { useNodeOperations } from '../hooks/useNodeOperations';
+import { NodeRegistry } from '../logic/NodeRegistry';
 
 const GameContext = createContext();
 
@@ -138,7 +140,7 @@ export const GameProvider = ({ children }) => {
             const now = Date.now();
 
             // Track which nodes received input to trigger effects
-            const nodesReceivedInput = new Set();
+            const nodesReceivedInput = new Map(); // nodeId -> { type: string, amount: number }[]
             let collectedClicks = 0;
 
             setResources((prevResources) => {
@@ -156,26 +158,25 @@ export const GameProvider = ({ children }) => {
                     const node = currentNodes.find((n) => n.id === nodeId);
                     if (!node) return 0;
 
-                    // If it's a sink (ReceiverNode), we consume the amount AND collect it
-                    if (node.type === 'receiverNode') {
-                        collectedClicks += amount;
-                        return amount;
-                    }
+                    // Use Registry for input handling
+                    const behavior = NodeRegistry.get(node.type);
+                    const result = behavior.onReceive(node, targetHandle, amount);
 
-                    // If it's a factory
-                    if (node.type === 'factoryNode') {
-                        if (targetHandle === 'boost-input') {
-                            nodesReceivedInput.add({ id: nodeId, type: 'boost' });
-                            return amount;
-                        } else if (targetHandle === 'upgrade-input') {
-                            nodesReceivedInput.add({ id: nodeId, type: 'upgrade', amount });
-                            return amount;
+                    if (result) {
+                        if (result.type === 'collect') {
+                            collectedClicks += result.amount;
+                            return result.amount;
                         } else {
-                            nodesReceivedInput.add({ id: nodeId, type: 'boost' });
-                            return amount;
+                            // Store update for later application
+                            if (!nodesReceivedInput.has(nodeId)) {
+                                nodesReceivedInput.set(nodeId, []);
+                            }
+                            nodesReceivedInput.get(nodeId).push(result);
+                            return amount; // Consumed
                         }
                     }
 
+                    // If no specific behavior handled it, check for passthrough (outgoing edges)
                     // Find outgoing edges
                     const outgoingEdges = currentEdges.filter((e) => e.source === nodeId);
                     if (outgoingEdges.length === 0) return 0;
@@ -196,25 +197,26 @@ export const GameProvider = ({ children }) => {
                 };
 
                 // 1. Process Factories (Continuous Production)
-                currentNodes.filter(n => n.type === 'factoryNode').forEach(factory => {
-                    const baseRate = factory.data.productionRate || 1;
-                    const isBoosting = factory.data.boostEndTime && factory.data.boostEndTime > now;
-                    const boost = isBoosting ? 2 : 1;
-                    const rate = baseRate * boost;
+                currentNodes.forEach(node => {
+                    const behavior = NodeRegistry.get(node.type);
+                    const productionRate = behavior.onTick(node, now, tickRate);
 
-                    const productionPerTick = rate / (1000 / tickRate);
+                    if (productionRate > 0) {
+                        const productionPerTick = productionRate; // onTick already returns per-tick amount if we implemented it that way?
+                        // Wait, onTick in FactoryBehavior returns: rate / (1000 / tickRate)
+                        // So it IS the amount for this tick.
 
-                    // Find where this factory connects to
-                    const outgoingEdges = currentEdges.filter(e => e.source === factory.id);
+                        // Find where this node connects to
+                        const outgoingEdges = currentEdges.filter(e => e.source === node.id);
 
-                    outgoingEdges.forEach(edge => {
-                        const amount = productionPerTick / outgoingEdges.length;
-                        const consumed = calculateFlow(edge.target, amount, new Set(), edge.targetHandle);
-                        if (consumed > 0) {
-                            trackFlow(edge.id, consumed * (1000 / tickRate));
-                            // We DO NOT add to newClicks here. collectedClicks is updated inside calculateFlow
-                        }
-                    });
+                        outgoingEdges.forEach(edge => {
+                            const amount = productionPerTick / outgoingEdges.length;
+                            const consumed = calculateFlow(edge.target, amount, new Set(), edge.targetHandle);
+                            if (consumed > 0) {
+                                trackFlow(edge.id, consumed * (1000 / tickRate));
+                            }
+                        });
+                    }
                 });
 
                 // 2. Process Manual Pulses (Discrete Production)
@@ -224,9 +226,6 @@ export const GameProvider = ({ children }) => {
                         const amountPerEdge = amount / outgoingEdges.length;
                         const consumed = calculateFlow(edge.target, amountPerEdge, new Set(), edge.targetHandle);
                         if (consumed > 0) {
-                            // For manual pulses, we might want to show a high flow rate for a moment?
-                            // Or just add to the trackFlow.
-                            // Since trackFlow is "per second", adding a full "1" in 100ms means 10/s rate.
                             trackFlow(edge.id, consumed * (1000 / tickRate));
                         }
                     });
@@ -235,47 +234,25 @@ export const GameProvider = ({ children }) => {
 
                 // Handle side effects
                 if (nodesReceivedInput.size > 0) {
-                    // We need to accumulate upgrades, so we need to map over nodes and update them
-                    // nodesReceivedInput is a Set of objects, but Set equality is by reference.
-                    // We should use an array or map for easier processing.
+                    // Aggregate updates per node
                     const updates = new Map(); // nodeId -> { boost: bool, upgradeAmount: number }
 
-                    nodesReceivedInput.forEach(item => {
-                        if (!updates.has(item.id)) updates.set(item.id, { boost: false, upgradeAmount: 0 });
-                        const entry = updates.get(item.id);
-                        if (item.type === 'boost') entry.boost = true;
-                        if (item.type === 'upgrade') entry.upgradeAmount += item.amount;
+                    nodesReceivedInput.forEach((results, nodeId) => {
+                        if (!updates.has(nodeId)) updates.set(nodeId, { boost: false, upgradeAmount: 0 });
+                        const entry = updates.get(nodeId);
+
+                        results.forEach(res => {
+                            if (res.type === 'boost') entry.boost = true;
+                            if (res.type === 'upgrade') entry.upgradeAmount += res.amount;
+                        });
                     });
 
                     setTimeout(() => {
                         setNodes((nds) => nds.map(node => {
                             if (updates.has(node.id)) {
                                 const update = updates.get(node.id);
-                                let newData = { ...node.data };
-
-                                if (update.boost) {
-                                    const currentBoostEnd = node.data.boostEndTime || 0;
-                                    if (currentBoostEnd < Date.now()) {
-                                        newData.boostEndTime = Date.now() + 5000;
-                                    }
-                                }
-
-                                if (update.upgradeAmount > 0) {
-                                    const currentRate = node.data.productionRate || 1;
-                                    const upgradeCost = Math.floor(currentRate * 10);
-                                    const currentProgress = node.data.upgradeProgress || 0;
-                                    let newProgress = currentProgress + update.upgradeAmount;
-
-                                    if (newProgress >= upgradeCost) {
-                                        // Level up!
-                                        newData.productionRate = currentRate + 1;
-                                        newData.upgradeProgress = newProgress - upgradeCost;
-                                    } else {
-                                        newData.upgradeProgress = newProgress;
-                                    }
-                                }
-
-                                return { ...node, data: newData };
+                                const behavior = NodeRegistry.get(node.type);
+                                return behavior.applyUpdates(node, update);
                             }
                             return node;
                         }));
@@ -305,57 +282,13 @@ export const GameProvider = ({ children }) => {
         return () => clearInterval(interval);
     }, []); // Empty dependency array so it never resets
 
-    const addNode = (type, position) => {
-        const id = `${type}-${Date.now()}`;
-        const newNode = {
-            id,
-            type,
-            position,
-            data: {
-                label: type === 'factoryNode' ? 'Factory' : type === 'splitterNode' ? 'Splitter' : 'Node',
-                productionRate: 1
-            },
-        };
-        setNodes((nds) => nds.concat(newNode));
-    };
-
-    const updateNodeData = (id, newData) => {
-        setNodes((nds) =>
-            nds.map((node) => {
-                if (node.id === id) {
-                    return { ...node, data: { ...node.data, ...newData } };
-                }
-                return node;
-            })
-        );
-    };
-
-    const removeNode = (id) => {
-        setNodes((nds) => nds.filter((n) => n.id !== id));
-        setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
-    };
-
-    const copySelectedNodes = () => {
-        const selectedNodes = nodes.filter(node => node.selected);
-        setCopiedNodes(selectedNodes);
-    };
-
-    const pasteNodes = () => {
-        if (copiedNodes.length === 0) return;
-
-        const newNodes = copiedNodes.map(node => ({
-            ...node,
-            id: `${node.type}-${Date.now()}-${Math.random()}`,
-            position: {
-                x: node.position.x + 50,
-                y: node.position.y + 50
-            },
-            selected: false,
-            data: { ...node.data }
-        }));
-
-        setNodes((nds) => nds.concat(newNodes));
-    };
+    const {
+        addNode,
+        updateNodeData,
+        removeNode,
+        copySelectedNodes,
+        pasteNodes
+    } = useNodeOperations(nodes, setNodes, edges, setEdges, copiedNodes, setCopiedNodes);
 
     const value = {
         resources,

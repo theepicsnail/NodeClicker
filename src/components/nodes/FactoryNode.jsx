@@ -1,6 +1,7 @@
 import React, { useCallback, useState, useEffect } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { useGame } from '../../context/GameContext';
+import { FactoryBehavior } from '../../logic/behaviors/FactoryBehavior';
 
 const FactoryNode = ({ data, id }) => {
     const { updateNodeData } = useGame();
@@ -28,9 +29,11 @@ const FactoryNode = ({ data, id }) => {
         updateNodeData(id, { boostEndTime: Date.now() + 5000 });
     }, [id, isBoosting, updateNodeData]);
 
-    const boostMultiplier = isBoosting ? 2 : 1;
-    const currentRate = data.productionRate || 1;
-    const upgradeCost = Math.floor(currentRate * 10);
+    const currentRate = FactoryBehavior.getProductionRate({ data });
+
+    // Calculate upgrade cost based on base rate, not boosted rate
+    const baseRate = data.productionRate || 1;
+    const upgradeCost = Math.floor(baseRate * 10);
     const upgradeProgress = data.upgradeProgress || 0;
 
     return (
@@ -49,7 +52,7 @@ const FactoryNode = ({ data, id }) => {
                 Factory
             </div>
             <div style={{ fontSize: '0.8rem', marginBottom: '5px', color: 'var(--text-secondary)' }}>
-                Rate: {currentRate * boostMultiplier}/s
+                Rate: {currentRate}/s
             </div>
 
             {/* Boost Section */}
