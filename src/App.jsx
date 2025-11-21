@@ -1,4 +1,5 @@
 import React from 'react';
+import { ReactFlowProvider } from '@xyflow/react';
 import { GameProvider, useGame } from './context/GameContext';
 import GameCanvas from './components/GameCanvas';
 import Shop from './components/Shop';
@@ -30,14 +31,16 @@ const UIOverlay = () => {
 
 function App() {
   return (
-    <GameProvider>
-      <div style={{ width: '100vw', height: '100vh', position: 'relative' }}>
-        <UIOverlay />
-        <Shop />
-        <Inspector />
-        <GameCanvas />
-      </div>
-    </GameProvider>
+    <ReactFlowProvider>
+      <GameProvider>
+        <div style={{ width: '100vw', height: '100vh', position: 'relative' }}>
+          <UIOverlay />
+          <Shop />
+          <Inspector />
+          <GameCanvas />
+        </div>
+      </GameProvider>
+    </ReactFlowProvider>
   );
 }
 

@@ -1,47 +1,37 @@
 import React from 'react';
+import { useReactFlow } from '@xyflow/react';
 import { useGame } from '../context/GameContext';
 
 const Shop = () => {
-    const { resources, addResource, addNode } = useGame();
+    const { resources, addResource, tryConsumeResource, addNode } = useGame();
+    const { screenToFlowPosition } = useReactFlow();
+
+    const getCenterPosition = () => {
+        return screenToFlowPosition({
+            x: window.innerWidth / 2,
+            y: window.innerHeight / 2,
+        });
+    };
 
     const buyButton = () => {
-        const position = {
-            x: Math.random() * 300 + 100,
-            y: Math.random() * 300 + 100,
-        };
-        addNode('buttonNode', position);
+        addNode('buttonNode', getCenterPosition());
     };
 
     const buyFactory = () => {
-        if (resources.clicks >= 10) {
-            addResource('clicks', -10);
-            const position = {
-                x: Math.random() * 300 + 100,
-                y: Math.random() * 300 + 100,
-            };
-            addNode('factoryNode', position);
+        if (tryConsumeResource('clicks', 10)) {
+            addNode('factoryNode', getCenterPosition());
         }
     };
 
     const buySplitter = () => {
-        if (resources.clicks >= 5) {
-            addResource('clicks', -5);
-            const position = {
-                x: Math.random() * 300 + 100,
-                y: Math.random() * 300 + 100,
-            };
-            addNode('splitterNode', position);
+        if (tryConsumeResource('clicks', 5)) {
+            addNode('splitterNode', getCenterPosition());
         }
     };
 
     const buyJoiner = () => {
-        if (resources.clicks >= 5) {
-            addResource('clicks', -5);
-            const position = {
-                x: Math.random() * 300 + 100,
-                y: Math.random() * 300 + 100,
-            };
-            addNode('joinerNode', position);
+        if (tryConsumeResource('clicks', 5)) {
+            addNode('joinerNode', getCenterPosition());
         }
     };
 

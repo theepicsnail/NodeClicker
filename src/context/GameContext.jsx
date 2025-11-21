@@ -59,12 +59,41 @@ export const GameProvider = ({ children }) => {
 
 
 
+    const resourcesRef = React.useRef(resources);
+
+    useEffect(() => {
+        resourcesRef.current = resources;
+    }, [resources]);
+
     const addResource = (type, amount) => {
+        // Update Ref immediately for synchronous logic
+        resourcesRef.current = {
+            ...resourcesRef.current,
+            [type]: (resourcesRef.current[type] || 0) + amount
+        };
         setResources((prev) => ({
             ...prev,
             [type]: (prev[type] || 0) + amount,
         }));
     };
+
+    const tryConsumeResource = useCallback((type, amount) => {
+        const currentAmount = resourcesRef.current[type] || 0;
+        if (currentAmount >= amount) {
+            // Deduct from Ref immediately
+            resourcesRef.current = {
+                ...resourcesRef.current,
+                [type]: currentAmount - amount
+            };
+            // Update State
+            setResources((prev) => ({
+                ...prev,
+                [type]: (prev[type] || 0) - amount,
+            }));
+            return true;
+        }
+        return false;
+    }, []);
 
     const onConnect = useCallback((params) => {
         console.log("onConnect", JSON.stringify(params, 0, 2));
@@ -79,13 +108,10 @@ export const GameProvider = ({ children }) => {
 
             if (!sourceDef || !targetDef) return eds;
 
-            let filteredEdges = eds;
-            console.log("Eds", eds);
-
             function src(edge) { return edge.source + (edge.sourceHandle || 'null'); }
             function tgt(edge) { return edge.target + (edge.targetHandle || 'null'); }
 
-            filteredEdges = filteredEdges.filter(edge => {
+            return addEdge(params, eds.filter(edge => {
                 if (src(params) === src(edge)) {
                     return tgt(edge) === tgt(params);
                 }
@@ -93,10 +119,7 @@ export const GameProvider = ({ children }) => {
                     return src(edge) === src(params);
                 }
                 return true;
-            });
-
-            // Add the new edge
-            return addEdge(params, filteredEdges);
+            }));
         });
     },
         [setEdges]
@@ -263,10 +286,7 @@ export const GameProvider = ({ children }) => {
             }, 0);
 
             if (collectedClicks > 0) {
-                setResources((prevResources) => ({
-                    ...prevResources,
-                    clicks: prevResources.clicks + collectedClicks
-                }));
+                addResource('clicks', collectedClicks);
             }
         }, tickRate);
 
@@ -284,6 +304,7 @@ export const GameProvider = ({ children }) => {
     const value = {
         resources,
         addResource,
+        tryConsumeResource,
         nodes,
         setNodes,
         onNodesChange,
