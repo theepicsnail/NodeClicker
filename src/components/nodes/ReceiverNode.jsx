@@ -1,7 +1,10 @@
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
+import { NODE_DEFINITIONS } from '../../logic/NodeDefinitions';
 
 const ReceiverNode = ({ data }) => {
+    const definition = NODE_DEFINITIONS['receiverNode'];
+
     return (
         <div className="node-container" style={{
             padding: '15px',
@@ -20,12 +23,16 @@ const ReceiverNode = ({ data }) => {
                 Receiver
             </div>
 
-            {/* Input Handle */}
-            <Handle
-                type="target"
-                position={Position.Left}
-                style={{ background: 'var(--success-color)', width: '12px', height: '12px' }}
-            />
+            {/* Input Handles */}
+            {definition.inputs.map((input) => (
+                <Handle
+                    key={input.id}
+                    type="target"
+                    position={input.position}
+                    id={input.id}
+                    style={{ background: 'var(--success-color)', width: '12px', height: '12px', ...input.style }}
+                />
+            ))}
         </div>
     );
 };

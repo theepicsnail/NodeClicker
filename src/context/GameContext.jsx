@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { useNodesState, useEdgesState, addEdge } from '@xyflow/react';
 import { useNodeOperations } from '../hooks/useNodeOperations';
 import { NodeRegistry } from '../logic/NodeRegistry';
+import { NODE_DEFINITIONS } from '../logic/NodeDefinitions';
 
 const GameContext = createContext();
 
@@ -40,48 +41,37 @@ export const GameProvider = ({ children }) => {
         }));
     };
 
-    const onConnect = useCallback(
-        (params) => {
-            setEdges((eds) => {
-                const sourceNode = nodesRef.current.find(n => n.id === params.source);
-                const targetNode = nodesRef.current.find(n => n.id === params.target);
+    const onConnect = useCallback((params) => {
+        console.log("onConnect", params);
+        setEdges((eds) => {
+            const sourceNode = nodesRef.current.find(n => n.id === params.source);
+            const targetNode = nodesRef.current.find(n => n.id === params.target);
 
-                let filteredEdges = eds;
+            if (!sourceNode || !targetNode) return eds;
 
-                // Helper to normalize handle IDs (treat null/undefined/empty as same)
-                const normalizeHandle = (h) => (h === null || h === undefined || h === '') ? 'default' : h;
+            const sourceDef = NODE_DEFINITIONS[sourceNode.type];
+            const targetDef = NODE_DEFINITIONS[targetNode.type];
 
-                // For ButtonNode (output node): remove ALL existing edges from this node
-                if (sourceNode?.type === 'buttonNode') {
-                    filteredEdges = filteredEdges.filter(edge => edge.source !== params.source);
-                } else {
-                    // For other nodes: remove existing edges from the same source handle
-                    // We normalize handles to ensure we catch cases where one might be null and the other undefined
-                    filteredEdges = filteredEdges.filter(
-                        (edge) => !(
-                            edge.source === params.source &&
-                            normalizeHandle(edge.sourceHandle) === normalizeHandle(params.sourceHandle)
-                        )
-                    );
-                }
+            if (!sourceDef || !targetDef) return eds;
 
-                // For ReceiverNode (input node): remove ALL existing edges to this node
-                if (targetNode?.type === 'receiverNode') {
-                    filteredEdges = filteredEdges.filter(edge => edge.target !== params.target);
-                } else {
-                    // For other nodes: remove existing edges to the same target handle
-                    filteredEdges = filteredEdges.filter(
-                        (edge) => !(
-                            edge.target === params.target &&
-                            normalizeHandle(edge.targetHandle) === normalizeHandle(params.targetHandle)
-                        )
-                    );
-                }
+            let filteredEdges = eds;
+            // Check Source Limit
+            // Always enforce limit 1 for source handles
+            const normalize = h => h || null;
+            filteredEdges = filteredEdges.filter(edge =>
+                !(edge.source === params.source && normalize(edge.sourceHandle) === normalize(params.sourceHandle))
+            );
 
-                // Add the new edge
-                return addEdge(params, filteredEdges);
-            });
-        },
+            // Check Target Limit
+            // Always enforce limit 1 for target handles
+            filteredEdges = filteredEdges.filter(edge =>
+                !(edge.target === params.target && normalize(edge.targetHandle) === normalize(params.targetHandle))
+            );
+
+            // Add the new edge
+            return addEdge(params, filteredEdges);
+        });
+    },
         [setEdges]
     );
 
@@ -103,37 +93,6 @@ export const GameProvider = ({ children }) => {
     useEffect(() => {
         const tickRate = 100; // 100ms = 10 ticks per second
 
-        const calculateFlow = (nodeId, amount, visited = new Set(), currentNodes, currentEdges, trackFlow) => {
-            if (visited.has(nodeId)) return 0;
-            visited.add(nodeId);
-
-            const node = currentNodes.find((n) => n.id === nodeId);
-            if (!node) return 0;
-
-            // If it's a sink (ButtonNode), we consume the amount
-            if (node.type === 'buttonNode') {
-                return amount;
-            }
-
-            // Find outgoing edges
-            const outgoingEdges = currentEdges.filter((e) => e.source === nodeId);
-            if (outgoingEdges.length === 0) return 0;
-
-            // Split amount evenly among outputs
-            const amountPerEdge = amount / outgoingEdges.length;
-            let totalConsumed = 0;
-
-            outgoingEdges.forEach((edge) => {
-                const consumed = calculateFlow(edge.target, amountPerEdge, new Set(visited), currentNodes, currentEdges, trackFlow);
-                if (consumed > 0) {
-                    if (trackFlow) trackFlow(edge.id, consumed * (1000 / tickRate));
-                    totalConsumed += consumed;
-                }
-            });
-
-            return totalConsumed;
-        };
-
         const interval = setInterval(() => {
             const currentNodes = nodesRef.current;
             const currentEdges = edgesRef.current;
@@ -152,6 +111,8 @@ export const GameProvider = ({ children }) => {
 
                 // Redefine calculateFlow inside the loop or pass the tracking set
                 const calculateFlow = (nodeId, amount, visited = new Set(), targetHandle = null) => {
+
+                    //console.log("Calculate Flow", nodeId, amount, visited, currentNodes, currentEdges, trackFlow);
                     if (visited.has(nodeId)) return 0;
                     visited.add(nodeId);
 
@@ -234,14 +195,17 @@ export const GameProvider = ({ children }) => {
 
                 // Handle side effects
                 if (nodesReceivedInput.size > 0) {
+                    console.log("nodesReceivedInput", nodesReceivedInput);
                     // Aggregate updates per node
                     const updates = new Map(); // nodeId -> { boost: bool, upgradeAmount: number }
 
                     nodesReceivedInput.forEach((results, nodeId) => {
+                        console.log("Node", nodeId, results);
                         if (!updates.has(nodeId)) updates.set(nodeId, { boost: false, upgradeAmount: 0 });
                         const entry = updates.get(nodeId);
 
                         results.forEach(res => {
+                            console.log("Result", res);
                             if (res.type === 'boost') entry.boost = true;
                             if (res.type === 'upgrade') entry.upgradeAmount += res.amount;
                         });

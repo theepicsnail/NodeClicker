@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { useGame } from '../../context/GameContext';
+import { NODE_DEFINITIONS } from '../../logic/NodeDefinitions';
 
 const ButtonNode = ({ id, data }) => {
     const { triggerPulse } = useGame();
@@ -9,6 +10,8 @@ const ButtonNode = ({ id, data }) => {
         triggerPulse(id, 1);
         // Optional: Add visual feedback or particle effect here
     };
+
+    const definition = NODE_DEFINITIONS['buttonNode'];
 
     return (
         <div className="node-container" style={{
@@ -30,12 +33,16 @@ const ButtonNode = ({ id, data }) => {
                 Click
             </button>
 
-            {/* Output Handle */}
-            <Handle
-                type="source"
-                position={Position.Right}
-                style={{ background: 'var(--accent-color)' }}
-            />
+            {/* Output Handles */}
+            {definition.outputs.map((output) => (
+                <Handle
+                    key={output.id}
+                    type="source"
+                    position={output.position}
+                    id={output.id === 'output' ? undefined : output.id} // Default handle often has no ID or 'default'
+                    style={{ background: 'var(--accent-color)', ...output.style }}
+                />
+            ))}
         </div>
     );
 };

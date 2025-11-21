@@ -58,6 +58,17 @@ const Shop = () => {
             zIndex: 10,
         }}>
             <h3 style={{ marginTop: 0, marginBottom: '15px', color: 'var(--text-primary)' }}>Shop</h3>
+            <div style={{
+                marginBottom: '15px',
+                padding: '8px',
+                background: 'rgba(0, 0, 0, 0.2)',
+                borderRadius: '4px',
+                color: 'var(--text-primary)',
+                fontWeight: 'bold',
+                textAlign: 'center'
+            }}>
+                Saved Clicks: {Math.floor(resources.clicks)}
+            </div>
 
             {/* Button Node (Free) */}
             <button

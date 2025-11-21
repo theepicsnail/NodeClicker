@@ -2,9 +2,11 @@ import React, { useCallback, useState, useEffect } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { useGame } from '../../context/GameContext';
 import { FactoryBehavior } from '../../logic/behaviors/FactoryBehavior';
+import { NODE_DEFINITIONS } from '../../logic/NodeDefinitions';
 
 const FactoryNode = ({ data, id }) => {
     const { updateNodeData } = useGame();
+    const definition = NODE_DEFINITIONS['factoryNode'];
 
     const isBoosting = data.boostEndTime && data.boostEndTime > Date.now();
     const [timeLeft, setTimeLeft] = useState(0);
@@ -36,6 +38,9 @@ const FactoryNode = ({ data, id }) => {
     const upgradeCost = Math.floor(baseRate * 10);
     const upgradeProgress = data.upgradeProgress || 0;
 
+    // Helper to find handle definition
+    const getHandleDef = (id) => definition.inputs.find(h => h.id === id) || {};
+
     return (
         <div className="node-container" style={{
             padding: '10px',
@@ -48,6 +53,21 @@ const FactoryNode = ({ data, id }) => {
             transition: 'box-shadow 0.3s ease',
             position: 'relative'
         }}>
+            {/* Input Handles - Moved to root for edge positioning */}
+            {/* Input Handles - Moved to root for edge positioning */}
+            <Handle
+                type="target"
+                position={getHandleDef('boost-input').position || Position.Left}
+                id="boost-input"
+                style={{ background: 'var(--warning-color)', ...(getHandleDef('boost-input').style || {}) }}
+            />
+            <Handle
+                type="target"
+                position={getHandleDef('upgrade-input').position || Position.Left}
+                id="upgrade-input"
+                style={{ background: 'var(--success-color)', ...(getHandleDef('upgrade-input').style || {}) }}
+            />
+
             <div style={{ marginBottom: '5px', fontWeight: 'bold', color: 'var(--warning-color)' }}>
                 Factory
             </div>
@@ -57,12 +77,6 @@ const FactoryNode = ({ data, id }) => {
 
             {/* Boost Section */}
             <div style={{ position: 'relative', marginBottom: '5px' }}>
-                <Handle
-                    type="target"
-                    position={Position.Left}
-                    id="boost-input"
-                    style={{ background: 'var(--warning-color)', left: '-10px', top: '50%', transform: 'translateY(-50%)' }}
-                />
                 <button
                     className="btn"
                     onClick={handleBoost}
@@ -93,12 +107,6 @@ const FactoryNode = ({ data, id }) => {
 
             {/* Upgrade Section */}
             <div style={{ position: 'relative', marginTop: '5px' }}>
-                <Handle
-                    type="target"
-                    position={Position.Left}
-                    id="upgrade-input"
-                    style={{ background: 'var(--success-color)', left: '-10px', top: '50%', transform: 'translateY(-50%)' }}
-                />
                 <div style={{
                     width: '100%',
                     height: '4px',
@@ -119,11 +127,15 @@ const FactoryNode = ({ data, id }) => {
             </div>
 
             {/* Output Handle */}
-            <Handle
-                type="source"
-                position={Position.Right}
-                style={{ background: 'var(--warning-color)' }}
-            />
+            {definition.outputs.map((output) => (
+                <Handle
+                    key={output.id}
+                    type="source"
+                    position={output.position}
+                    id={output.id === 'output' ? undefined : output.id}
+                    style={{ background: 'var(--warning-color)', ...output.style }}
+                />
+            ))}
         </div>
     );
 };

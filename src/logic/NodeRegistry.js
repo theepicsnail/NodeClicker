@@ -1,6 +1,8 @@
 import { FactoryBehavior } from './behaviors/FactoryBehavior';
 import { ReceiverBehavior } from './behaviors/ReceiverBehavior';
 
+import { NODE_DEFINITIONS } from './NodeDefinitions';
+
 const behaviors = {
     'factoryNode': FactoryBehavior,
     'receiverNode': ReceiverBehavior,
@@ -15,5 +17,8 @@ const behaviors = {
 export const NodeRegistry = {
     get: (type) => {
         return behaviors[type] || behaviors['default'];
+    },
+    getDefinition: (type) => {
+        return NODE_DEFINITIONS[type];
     }
 };

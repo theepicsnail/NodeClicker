@@ -44,7 +44,7 @@ const CustomEdge = ({
                         fontSize: '0.7rem',
                         whiteSpace: 'nowrap'
                     }}>
-                        {data?.flowRate ? `${data.flowRate.toFixed(1)}/s` : '0/s'}
+                        {data?.flowRate ? `${data.flowRate.toFixed(2)}/s` : '0/s'}
                     </div>
                 </div>
             </EdgeLabelRenderer>

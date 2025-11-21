@@ -7,11 +7,9 @@ export const useNodeOperations = (nodes, setNodes, edges, setEdges, copiedNodes,
             id,
             type,
             position,
-            data: {
-                label: type === 'factoryNode' ? 'Factory' : type === 'splitterNode' ? 'Splitter' : 'Node',
-                productionRate: 1
-            },
+            data: {}
         };
+
         setNodes((nds) => nds.concat(newNode));
     }, [setNodes]);
 
